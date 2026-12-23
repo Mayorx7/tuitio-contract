@@ -116,6 +116,42 @@ fn create_grant_pulls_full_commitment_into_escrow() {
 }
 
 #[test]
+fn escrow_invariant_tracks_each_token_independently() {
+    let f = setup();
+    let first_grant = f.create();
+
+    let second_token_admin = Address::generate(&f.env);
+    let second_token_id = f.env.register_stellar_asset_contract_v2(second_token_admin);
+    let second_token_id = second_token_id.address();
+    token::StellarAssetClient::new(&f.env, &second_token_id).mint(&f.sponsor, &SPONSOR_FUNDING);
+    let second_token = token::TokenClient::new(&f.env, &second_token_id);
+    let second_grant = f.escrow.create_grant(
+        &f.sponsor,
+        &f.beneficiary,
+        &f.institution,
+        &second_token_id,
+        &TERM_AMOUNT,
+        &TERMS,
+    );
+
+    f.attest_and_wait(first_grant, 0);
+    f.escrow.release_term(&first_grant, &0);
+
+    assert_eq!(
+        f.token.balance(&f.escrow.address),
+        TERM_AMOUNT * i128::from(TERMS - 1)
+    );
+    assert_eq!(
+        second_token.balance(&f.escrow.address),
+        TERM_AMOUNT * i128::from(TERMS)
+    );
+    assert_eq!(
+        f.escrow.locked_amount(&second_grant),
+        TERM_AMOUNT * i128::from(TERMS)
+    );
+}
+
+#[test]
 fn create_grant_rejects_unverified_institution() {
     let f = setup();
     let unverified = Address::generate(&f.env);
